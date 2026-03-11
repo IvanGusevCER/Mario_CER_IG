@@ -5,24 +5,53 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cerberus: Hell Escape FIX</title>
     <style>
+        /* Базовые стили и центрирование игры */
         body { margin: 0; background: #0d0000; color: #ff4400; font-family: 'Courier New', monospace; overflow: hidden; height: 100vh; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+        
         #game-container { position: relative; width: 800px; height: 500px; box-shadow: 0 0 50px #ff0000; border: 4px solid #4a0000; }
+        
         canvas { background: linear-gradient(to bottom, #1a0000, #000000); display: block; image-rendering: pixelated; }
+        
+        /* Главное меню */
         #start-menu { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; text-align: center; }
+        
         .menu-btn { background: #2b0000; color: #ffaa00; border: 2px solid #ff4400; padding: 15px 25px; font-size: 20px; cursor: pointer; margin: 10px; text-decoration: none; text-transform: uppercase; font-weight: bold; }
         .menu-btn:hover { background: #ff4400; color: #000; }
+        
         .hint { color: #666; font-size: 12px; margin-top: 10px; }
+
+        /* Стандартная кнопка портфолио */
+        .portfolio-link {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            display: block;
+            text-align: center;
+            background: #4a0000;
+            color: #fff;
+            text-decoration: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            border: 1px solid #777;
+            font-size: 14px;
+            transition: 0.3s;
+            z-index: 100;
+        }
+        .portfolio-link:hover {
+            background: #ff4400;
+            color: #000;
+            font-weight: bold;
+        }
     </style>
 </head>
 <body>
 
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="500"></canvas>
+        
         <div id="start-menu">
-            <h1 style="font-size: 42px; text-shadow: 0 0 15px red;">CERBERUS ESCAPE</h1>
+            <h1 id="menu-title" style="font-size: 42px; text-shadow: 0 0 15px red;">CERBERUS ESCAPE</h1>
             <button class="menu-btn" id="btn-start">Alusta Mängu</button>
-            
-            <a href="https://cerber-portfolio.netlify.app" target="_blank" class="menu-btn" style="font-size: 14px;">Tagasi Portfooliosse</a>
             
             <div class="hint">
                 A/D või Nooled: Liikumine | Space: Hüpe<br>
@@ -30,6 +59,10 @@
             </div>
         </div>
     </div>
+
+    <a href="https://cerber-portfolio.netlify.app" target="_blank" class="portfolio-link">
+        Minu Portfoolio
+    </a>
     
     <script>
         const canvas = document.getElementById('gameCanvas');
@@ -37,83 +70,93 @@
         const startMenu = document.getElementById('start-menu');
         const btnStart = document.getElementById('btn-start');
 
+        // === ЗАГРУЗКА РЕСУРСОВ ===
         const imgs = { player: new Image(), mob1: new Image(), mob2: new Image(), mob3: new Image() };
         imgs.player.src = 'cerber.png';
         imgs.mob1.src = 'ladybug.png';
         imgs.mob2.src = 'ghost.png';
         imgs.mob3.src = 'golem.png';
 
+        // === ИГРОВЫЕ ПЕРЕМЕННЫЕ ===
         let gameState = 'MENU', keys = {}, cameraX = 0;
         let player = { x: 100, y: 300, w: 60, h: 60, vx: 0, vy: 0, targetGrav: 0.8, currentGrav: 0.8, gravityFlipped: false, grounded: false };
         let platforms = [], enemies = [];
 
+        // === ИНИЦИАЛИЗАЦИЯ УРОВНЯ ===
         function initLevel() {
-            // Уровень теперь длинный и непрерывный по потолку
+            // Платформы: пол, потолок и финишная черта
             platforms = [
-                // 1. Начальная зона (Обучение)
                 { x: 0, y: 440, w: 1200, h: 60, type: 'floor' },
-                { x: 0, y: 0, w: 7000, h: 60, type: 'ceiling' }, // НЕПРЕРЫВНЫЙ ПОТОЛОК ЧЕРЕЗ ВЕСЬ УРОВЕНЬ
+                { x: 0, y: 0, w: 7000, h: 60, type: 'ceiling' }, // Непрерывный потолок для инверсии
                 
-                // 2. Первая пропасть (прыжки по островам)
                 { x: 1450, y: 380, w: 300, h: 40, type: 'floor' },
                 { x: 1950, y: 300, w: 300, h: 40, type: 'floor' },
                 { x: 2450, y: 380, w: 300, h: 40, type: 'floor' },
                 
-                // 3. Зона Инверсии (Большая бездна, нужно лететь по потолку)
-                { x: 2950, y: 440, w: 400, h: 60, type: 'floor' }, // Вход в бездну
-                // Тут пустота снизу с 3350 по 4800, но потолок сверху есть!
+                { x: 2950, y: 440, w: 400, h: 60, type: 'floor' }, 
                 
-                // 4. Выход из бездны и финальные препятствия
                 { x: 4800, y: 400, w: 400, h: 100, type: 'floor' },
                 { x: 5400, y: 300, w: 400, h: 40, type: 'floor' },
                 { x: 6000, y: 440, w: 1000, h: 60, type: 'floor' },
                 
-                // Финиш
                 { x: 7000, y: 0, w: 150, h: 500, isFinish: true }
             ];
 
+            // Враги с разными типами спрайтов
             enemies = [
                 { x: 800, y: 390, w: 50, h: 50, vx: 2, range: 300, startX: 800, type: 1 },
                 { x: 1500, y: 330, w: 50, h: 50, vx: 1.5, range: 150, startX: 1500, type: 3 },
-                { x: 3500, y: 100, w: 50, h: 50, vx: 4, range: 800, startX: 3500, type: 2 }, // Призрак в бездне
+                { x: 3500, y: 100, w: 50, h: 50, vx: 4, range: 800, startX: 3500, type: 2 }, 
                 { x: 5500, y: 250, w: 50, h: 50, vx: 2, range: 200, startX: 5500, type: 1 },
                 { x: 6300, y: 390, w: 50, h: 50, vx: 3, range: 400, startX: 6300, type: 3 }
             ];
         }
 
+        // === ОБРАБОТКА УПРАВЛЕНИЯ ===
         window.addEventListener('keydown', e => {
             keys[e.code] = true;
             if(gameState !== 'PLAYING') return;
+            // Прыжок (инвертируется при активном потолке)
             if((e.code === 'Space' || e.code === 'ArrowUp') && player.grounded) {
                 player.vy = player.gravityFlipped ? 20 : -20;
                 player.grounded = false;
             }
+            // Смена гравитации
             if(e.code === 'KeyW') player.gravityFlipped = true;
             if(e.code === 'KeyS') player.gravityFlipped = false;
         });
         window.addEventListener('keyup', e => keys[e.code] = false);
 
+        // === ЛОГИКА ОБНОВЛЕНИЯ (PHYSICS) ===
         function update() {
             if(gameState !== 'PLAYING') return;
 
+            // Плавное переключение гравитации
             player.targetGrav = player.gravityFlipped ? -0.8 : 0.8;
             player.currentGrav += (player.targetGrav - player.currentGrav) * 0.1;
             player.vy += player.currentGrav;
 
+            // Горизонтальное движение
             if(keys['KeyA'] || keys['ArrowLeft']) player.vx -= 0.7;
             if(keys['KeyD'] || keys['ArrowRight']) player.vx += 0.7;
-            player.vx *= 0.88;
+            player.vx *= 0.88; // Трение
             
             player.x += player.vx;
             player.y += player.vy;
+
+            // Камера следует за игроком
             cameraX += (player.x - cameraX - 250) * 0.1;
 
+            // Смерть при падении в бездну
             if(player.y > 600 || player.y < -200) resetGame();
 
             player.grounded = false;
+            
+            // Обработка коллизий с платформами
             platforms.forEach(p => {
                 let p_centerX = player.x + player.w/2;
                 if(p_centerX > p.x && p_centerX < p.x + p.w && player.y < p.y + p.h && player.y + player.h > p.y) {
+                    // Проверка финиша
                     if(p.isFinish) { 
                         gameState = 'MENU'; 
                         startMenu.style.display = 'flex'; 
@@ -121,15 +164,19 @@
                         return; 
                     }
                     
+                    // Коллизия сверху платформы (пол)
                     if(player.vy >= 0 && player.y + player.h < p.y + 35) {
                         player.y = p.y - player.h; player.vy = 0; player.grounded = true;
-                    } else if(player.vy < 0 && player.y > p.y + p.h - 35) {
+                    } 
+                    // Коллизия снизу платформы (потолок)
+                    else if(player.vy < 0 && player.y > p.y + p.h - 35) {
                         player.y = p.y + p.h; player.vy = 0; player.grounded = true;
-                        if(p.type === 'ceiling') player.vx *= 0.25;
+                        if(p.type === 'ceiling') player.vx *= 0.25; // Замедление при трении о потолок
                     }
                 }
             });
 
+            // Коллизии с врагами
             enemies.forEach(en => {
                 en.x += en.vx;
                 if(en.x > en.startX + en.range || en.x < en.startX) en.vx *= -1;
@@ -138,33 +185,40 @@
             });
         }
 
+        // === СБРОС ИГРЫ ===
         function resetGame() {
             player.x = 100; player.y = 300; player.vx = 0; player.vy = 0;
             player.gravityFlipped = false; player.currentGrav = 0.8;
             initLevel();
         }
 
+        // === ОТРИСОВКА (RENDER) ===
         function draw() {
             if(gameState !== 'PLAYING') return;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.save(); ctx.translate(-cameraX, 0);
+            ctx.save(); 
+            ctx.translate(-cameraX, 0); // Смещение мира относительно камеры
 
+            // Рисуем платформы
             platforms.forEach(p => {
                 ctx.fillStyle = (p.type === 'ceiling') ? '#400' : (p.isFinish ? '#0ff' : '#111');
                 ctx.fillRect(p.x, p.y, p.w, p.h);
+                // Отрисовка шипов на потолке
                 if(p.type === 'ceiling') {
                     ctx.fillStyle = '#f00';
-                    for(let j=0; j<p.w; j+=25) { // Шипы чуть реже, чтобы меньше рябило
+                    for(let j=0; j<p.w; j+=25) {
                         ctx.beginPath(); ctx.moveTo(p.x+j, p.y+p.h); ctx.lineTo(p.x+j+12, p.y+p.h+20); ctx.lineTo(p.x+j+25, p.y+p.h); ctx.fill();
                     }
                 }
             });
 
+            // Рисуем врагов
             enemies.forEach(en => {
                 let img = imgs[`mob${en.type}`];
                 if(img.complete) ctx.drawImage(img, en.x, en.y, en.w, en.h);
             });
 
+            // Рисуем игрока (с поворотом при инверсии гравитации)
             if(imgs.player.complete) {
                 ctx.save(); ctx.translate(player.x+30, player.y+30);
                 if(player.gravityFlipped) ctx.scale(1, -1);
@@ -177,7 +231,13 @@
             update();
         }
 
-        btnStart.addEventListener('click', () => { startMenu.style.display = 'none'; gameState = 'PLAYING'; resetGame(); draw(); });
+        // Запуск игры
+        btnStart.addEventListener('click', () => { 
+            startMenu.style.display = 'none'; 
+            gameState = 'PLAYING'; 
+            resetGame(); 
+            draw(); 
+        });
     </script>
 </body>
 </html>
